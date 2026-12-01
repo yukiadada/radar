@@ -270,6 +270,8 @@ input[type=search]{width:100%}
 .mcard .mchg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:var(--fs-cap);color:var(--ink2);font-variant-numeric:tabular-nums}
 .mcard .mrow svg.spark{flex:none}
 .mcard p{margin:0;font-size:var(--fs-sm);line-height:1.7}
+.noneday{background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-card);padding:14px 20px;margin:8px 0 0;line-height:1.8}
+.noneday .md p:last-child,.noneday p:last-child{margin-bottom:0}
 details.mmore{margin:12px 0 0}
 details.mmore>summary{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--hair);border-radius:var(--r-ctl);background:var(--panel);color:var(--ink2);font-weight:500;cursor:pointer;list-style:none}
 details.mmore>summary::-webkit-details-marker{display:none}
@@ -641,6 +643,8 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
       `<details><summary>근거와 출처</summary><p>${inlineMd(s.fact)}</p>${s.interp ? `<p class="dim">${inlineMd(s.interp)}</p>` : ''}</details></article>`;
   }
   /* compact: 오늘 탭용. 축별 카드만 두고 섹터 정렬·버린 뉴스·30일 누적·시장 반응·맵 수정 제안은 브리프 탭(#/brief/날짜)에만 */
+  /* 받침이 있으면 a(은·이·을), 없으면 b(는·가·를). 한글이 아니면(영문·숫자) 받침 없는 쪽 */
+  const josa = (word, a, b) => { const c = (word || '').trim().slice(-1).charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; };
   function renderBrief(container, b, text, compact) {
     const secs = splitSections(text);
     const isAxis = t => D.axes.includes(t), isEasy = t => t.startsWith('쉬운 말로');
@@ -653,13 +657,23 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
     }
     container.innerHTML = cards ? KEYS + cards + (b.none_today ? `<p class="keys">오늘 구조적 시그널 없음. 위 카드는 아직 확정되지 않은 재료입니다.</p>` : '')
       : `<p class="empty">${b.none_today ? '오늘 구조적 시그널 없음.' : '카드로 보일 시그널이 없습니다. 아래 원본 표를 확인하세요.'}</p>`;
+    /* 시그널이 없는 날: "쉬운 말로" 절에 왜 없는지(그날 들어온 문서·기사를 어떻게 판정했는지) 쓴다. 접지 않고 바로 보인다 */
+    const easy = secs.find(x => isEasy(x.title));
+    const easyInline = !cards && easy && easy.md.trim();
+    if (easyInline) { const box = document.createElement('div'); box.className = 'noneday'; box.appendChild(md(easy.md)); container.appendChild(box); }
     const rest = secs.filter(x => !isAxis(x.title) && !isEasy(x.title));
     if (compact) {
-      if (rest.length) container.insertAdjacentHTML('beforeend', `<p class="keys">${rest.map(x => esc(x.title.replace(/\s*\(.*\)\s*$/, ''))).join(' · ')}은 <a href="#/brief/${esc(b.date)}">브리프 탭</a>에서 봅니다.</p>`);
+      if (rest.length) {
+        const names = rest.map(x => x.title.replace(/\s*\(.*\)\s*$/, ''));
+        container.insertAdjacentHTML('beforeend', `<p class="keys">${names.map(esc).join(' · ')}${josa(names[names.length - 1], '은', '는')} <a href="#/brief/${esc(b.date)}">브리프 탭</a>에서 봅니다.</p>`);
+      }
     } else for (const x of rest) container.appendChild(md('## ' + x.title + '\n' + x.md));
-    const dd = document.createElement('details'); dd.className = 'more'; dd.innerHTML = '<summary>원본 시그널 표 · 해석 · 확인 방법 메모</summary>';
-    for (const x of secs.filter(x => (isAxis(x.title) && /^\s*\|/m.test(x.md)) || isEasy(x.title))) dd.appendChild(md('## ' + x.title + '\n' + x.md));   // "해당 없음" 축 절은 빼고, 표가 있는 축은 형식이 깨져 카드가 없어도 남긴다
-    container.appendChild(dd);
+    const raws = secs.filter(x => (isAxis(x.title) && /^\s*\|/m.test(x.md)) || (isEasy(x.title) && !easyInline));   // "해당 없음" 축 절은 빼고, 표가 있는 축은 형식이 깨져 카드가 없어도 남긴다
+    if (raws.length) {
+      const dd = document.createElement('details'); dd.className = 'more'; dd.innerHTML = '<summary>원본 시그널 표 · 해석 · 확인 방법 메모</summary>';
+      for (const x of raws) dd.appendChild(md('## ' + x.title + '\n' + x.md));
+      container.appendChild(dd);
+    }
     decorateTables(container);
   }
   /* 카드 박스가 max px 를 넘으면 접고 아래쪽 그라데이션 위에 글자 버튼 "더 보기". 안 넘으면 그대로. 펼치면 "접기"
