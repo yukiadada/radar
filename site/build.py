@@ -42,6 +42,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 EASY_KEYS = ("무슨 일", "왜 중요", "누가 이득·손해")   # 누가 이득·손해 는 2026-09-18 이전 형식. 지금은 이득/손해 줄
 GAIN_LOSS = re.compile(r"^\s+- (이득|손해)\s*[(（]([^)）]*)[)）]\s*[:：]\s*(.+)$")   # "  - 이득 (XLI, CAT): 이유"
 NO_TICKER = re.compile(r"^\s*(티커\s*없음|없음|-)?\s*$")
+NEWS_FROM = "2026-12-08"   # 이날 브리프부터 "시장 뉴스 (참고)" 절이 있어야 한다
 
 
 def d(s: str) -> datetime.date:
@@ -160,6 +161,8 @@ def load_briefs(warnings: list[str], tickers: set | None = None) -> list[dict]:
         md = p.read_text(encoding="utf-8")
         b = parse_brief(md, tickers)
         warnings.extend(f"briefs/{p.stem}.md: {w}" for w in b.pop("warnings"))
+        if p.stem >= NEWS_FROM and not re.search(r"^## 시장 뉴스", md, re.M):   # 2026-12-07 에 넣은 절 (brief.md 6단계)
+            warnings.append(f"briefs/{p.stem}.md: '## 시장 뉴스 (참고)' 절이 없음. 홈에 그날 시장을 움직인 뉴스가 안 보인다")
         out.append({"date": p.stem, "md": md, **b})
     return out
 

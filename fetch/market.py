@@ -26,6 +26,7 @@
   python3 fetch/market.py --check              prices.json·macro.json 상태 (종목 수, 마지막 날짜, 빠진 종목, 실패)
   python3 fetch/market.py --report [--date D]  최근 30일 장부 시그널의 반응 표 (마크다운. 브리프 "시장 반응" 절)
   python3 fetch/market.py --macro [--date D]   시장 온도 표 (마크다운. 브리프 "시장 온도" 절)
+  python3 fetch/market.py --movers [--date D]  마지막 거래일·1주 지수와 맵 종목 움직임 (브리프 "시장 뉴스" 절 첫머리)
 종료 코드: 0 / 1 일부 종목 실패 또는 자료 없음 / 2 인자·환경 오류
 """
 from __future__ import annotations
@@ -714,6 +715,65 @@ def macro_report(macro: dict | None, prices: dict | None, today: datetime.date) 
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------- 시장 움직임 (브리프 "시장 뉴스" 절의 숫자)
+WEEKDAY = "월화수목금토일"
+
+
+def movers(prices: dict | None, today: datetime.date, n: int = 5) -> dict | None:
+    """마지막 거래일(SPY 기준, today 이하)의 1일·1주(5거래일) 수익률. 지수(SPY·QQQ)와 sector_map 티커 중 가장 많이 오르고 내린 n개.
+    종가 자료에서 계산한 사실 숫자다. 판단 재료이지 매매 신호가 아니다."""
+    tick = (prices or {}).get("tickers") or {}
+    bench = tick.get(BENCH)
+    if not bench or not bench.get("dates"):
+        return None
+    i = bisect.bisect_right(bench["dates"], today.isoformat()) - 1
+    if i < 5:
+        return None
+    day, prev, week = bench["dates"][i], bench["dates"][i - 1], bench["dates"][i - 5]
+
+    def ret(t: str, base: str) -> float | None:
+        s = tick.get(t)
+        if not s:
+            return None
+        c1, c0 = _close_at(s, day), _close_at(s, base)
+        if c1 is None or c0 is None or s["dates"][-1] < day:
+            return None
+        return round((c1 / c0 - 1) * 100, 2)
+
+    try:
+        smap = load_sector_map()
+        owner = {t: sec for sec, c in smap.items() for t in c["tickers"]}
+    except ValueError:
+        owner = {}
+    rows = [{"ticker": t, "sector": owner.get(t, ""), "d1": ret(t, prev), "w1": ret(t, week)} for t in sorted(tick) if t not in (BENCH,)]
+    rows = [r for r in rows if r["d1"] is not None]
+    idx = {t: {"d1": ret(t, prev), "w1": ret(t, week)} for t in (BENCH, "QQQ")}
+    by_d = sorted(rows, key=lambda r: r["d1"])
+    by_w = sorted((r for r in rows if r["w1"] is not None), key=lambda r: r["w1"])
+    return {"day": day, "prev": prev, "week_from": week, "index": idx,
+            "down1": by_d[:n], "up1": list(reversed(by_d[-n:])), "down5": by_w[:n], "up5": list(reversed(by_w[-n:]))}
+
+
+def movers_report(prices: dict | None, today: datetime.date) -> str:
+    """브리프 "시장 뉴스 (참고)" 절 첫머리에 붙이는 숫자. 마지막 거래일과 1주 동안 지수와 맵 종목이 얼마나 움직였는지."""
+    m = movers(prices, today)
+    if not m:
+        return "가격 자료 없음 (prices/prices.json)."
+    d = datetime.date.fromisoformat(m["day"])
+    f = lambda v: "없음" if v is None else "0.0%" if abs(v) < 0.05 else f"{v:+.1f}%"
+    item = lambda r, k: f"{r['ticker']}" + (f"({r['sector']})" if r["sector"] else "") + f" {f(r[k])}"
+    ix = m["index"]
+    return "\n".join([
+        f"마지막 거래일 {m['day']}({WEEKDAY[d.weekday()]}) 종가 기준, 1주는 {m['week_from']} 종가 대비. 출처 {source_label(prices)}. 판단 재료이지 매매 신호가 아니다.",
+        "",
+        f"- 지수: S&P 500(SPY) 1일 {f(ix[BENCH]['d1'])}, 1주 {f(ix[BENCH]['w1'])} / 나스닥 100(QQQ) 1일 {f(ix['QQQ']['d1'])}, 1주 {f(ix['QQQ']['w1'])}",
+        "- 1일 가장 많이 내린 맵 종목: " + ", ".join(item(r, "d1") for r in m["down1"]),
+        "- 1일 가장 많이 오른 맵 종목: " + ", ".join(item(r, "d1") for r in m["up1"]),
+        "- 1주 가장 많이 내린 맵 종목: " + ", ".join(item(r, "w1") for r in m["down5"]),
+        "- 1주 가장 많이 오른 맵 종목: " + ", ".join(item(r, "w1") for r in m["up5"]),
+    ])
+
+
 def load_prices(path: Path = PRICES) -> dict | None:
     """없거나 깨졌으면 None (사이트 빌드는 시장 반응 없이 진행)."""
     try:
@@ -879,7 +939,8 @@ def main(argv=None) -> int:
     g.add_argument("--check", action="store_true", help="prices.json 상태")
     g.add_argument("--report", action="store_true", help="최근 30일 장부 시그널의 반응 표")
     g.add_argument("--macro", action="store_true", help="시장 온도 표 (금리·신용·변동성 등)")
-    ap.add_argument("--date", default=None, help="--report·--macro 기준일 YYYY-MM-DD (기본 오늘)")
+    g.add_argument("--movers", action="store_true", help="마지막 거래일·1주 동안 지수와 맵 종목의 움직임 (브리프 시장 뉴스 절)")
+    ap.add_argument("--date", default=None, help="--report·--macro·--movers 기준일 YYYY-MM-DD (기본 오늘)")
     ap.add_argument("--days", type=int, default=30, help="--report 창 (기본 30)")
     args = ap.parse_args(argv)
     if args.update:
@@ -916,6 +977,9 @@ def main(argv=None) -> int:
     if args.macro:
         print(macro_report(load_macro(), prices, today))
         return 0 if load_macro() else 1
+    if args.movers:
+        print(movers_report(prices, today))
+        return 0 if prices else 1
     from ledger import load_existing  # noqa: E402  (여기서만 쓴다)
     rows, _ = load_existing(warnings=[])
     print(report(rows, prices, today, args.days))

@@ -270,6 +270,11 @@ input[type=search]{width:100%}
 .mcard .mchg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:var(--fs-cap);color:var(--ink2);font-variant-numeric:tabular-nums}
 .mcard .mrow svg.spark{flex:none}
 .mcard p{margin:0;font-size:var(--fs-sm);line-height:1.7}
+.newsh{font-size:var(--fs-lg);font-weight:700;margin:20px 0 8px}
+.newsbox{background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-card);padding:14px 20px;line-height:1.8}
+.newsbox ul{margin:6px 0 0;padding-left:20px}
+.newsbox li{margin:0 0 8px}
+.newsbox p:first-child{color:var(--ink2);font-size:var(--fs-sm)}
 .noneday{background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-card);padding:14px 20px;margin:8px 0 0;line-height:1.8}
 .noneday .md p:last-child,.noneday p:last-child{margin-bottom:0}
 details.mmore{margin:12px 0 0}
@@ -661,7 +666,14 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
     const easy = secs.find(x => isEasy(x.title));
     const easyInline = !cards && easy && easy.md.trim();
     if (easyInline) { const box = document.createElement('div'); box.className = 'noneday'; box.appendChild(md(easy.md)); container.appendChild(box); }
-    const rest = secs.filter(x => !isAxis(x.title) && !isEasy(x.title));
+    /* 시장 뉴스 (참고): 장부와 따로 그날 시장을 움직인 뉴스(2026-12-07 추가). 홈에서도 접지 않고 바로 보인다 */
+    const isNews = t => t.startsWith('시장 뉴스');
+    const news = compact ? secs.find(x => isNews(x.title)) : null;
+    if (news && news.md.trim()) {
+      container.insertAdjacentHTML('beforeend', `<h3 class="newsh">시장을 움직인 뉴스 <span class="dim small">장부 시그널과 따로 보는 참고</span></h3>`);
+      const box = document.createElement('div'); box.className = 'newsbox'; box.appendChild(md(news.md)); container.appendChild(box);
+    }
+    const rest = secs.filter(x => !isAxis(x.title) && !isEasy(x.title) && !(news && isNews(x.title)));
     if (compact) {
       if (rest.length) {
         const names = rest.map(x => x.title.replace(/\s*\(.*\)\s*$/, ''));
