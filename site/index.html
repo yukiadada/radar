@@ -252,7 +252,7 @@ input[type=search]{width:100%}
 .kpi b small{font-size:var(--fs-cap);font-weight:500;color:var(--ink2)}
 .kpi>span{font-size:var(--fs-cap);font-weight:600;color:var(--ink2)}
 .kpi b .small{font-size:inherit}
-.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:12px;margin:0}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:12px;margin:12px 0 0}
 /* 시장 온도 */
 .msum{background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-card);padding:16px 20px;margin:0 0 12px;font-size:var(--fs-body);line-height:1.75}
 .msum h3{font-size:var(--fs-lg);margin:0 0 4px}
@@ -271,6 +271,34 @@ input[type=search]{width:100%}
 .mcard .mrow svg.spark{flex:none}
 .mcard p{margin:0;font-size:var(--fs-sm);line-height:1.7}
 .newsh{font-size:var(--fs-lg);font-weight:700;margin:20px 0 8px}
+/* 오늘 한눈에 */
+.today3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:28px 0 0}
+.tcard{display:flex;flex-direction:column;gap:6px;text-align:left;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-card);padding:16px 18px;cursor:pointer;min-width:0;transition:border-color .15s,box-shadow .15s}
+.tcard:hover{border-color:color-mix(in srgb,var(--ink2) 40%,var(--hair));box-shadow:var(--shadow)}
+.tcard:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.tk{font-size:var(--fs-cap);font-weight:600;color:var(--ink2)}
+.tbig{font-size:var(--fs-lg);font-weight:700;line-height:1.4}
+.tcard ul{margin:0;padding-left:18px;font-size:var(--fs-sm);line-height:1.65;color:var(--ink2)}
+.tgo{margin-top:auto;font-size:var(--fs-cap);color:var(--muted)}
+i.up{font-style:normal;color:var(--pos-ink)} i.dn{font-style:normal;color:var(--neg-ink)} b.up{color:var(--pos-ink)} b.dn{color:var(--neg-ink)}
+/* 시장 움직임 */
+.mvdate{margin:0 0 8px}
+.mvgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mvidx{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-card);padding:14px 18px}
+.mvidx span{font-weight:600}
+.mvidx b{font-size:24px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mvidx em{font-style:normal;font-size:var(--fs-sm);color:var(--ink2);font-variant-numeric:tabular-nums}
+.mvlists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:12px 0 0}
+.mvlists h4{margin:0 0 6px;font-size:var(--fs-cap);font-weight:600;color:var(--ink2)}
+.mvchip{display:inline-flex;align-items:baseline;gap:4px;margin:0 6px 6px 0;padding:3px 9px;border:1px solid var(--hair);border-radius:var(--r-tag);background:var(--panel);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+.mvchip i{font-style:normal}
+.mvchip small{font-size:11px;color:var(--muted)}
+/* 시장 핵심 숫자 한 줄 */
+.mstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:8px;margin:20px 0 12px}
+.mst{display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:10px 12px;min-width:0}
+.mst span{font-size:var(--fs-cap);color:var(--ink2)}
+.mst b{font-size:var(--fs-lg);font-variant-numeric:tabular-nums}
+.mst em{font-style:normal;font-size:var(--fs-cap);color:var(--muted);font-variant-numeric:tabular-nums}
 .newsbox{background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-card);padding:14px 20px;line-height:1.8}
 .newsbox ul{margin:6px 0 0;padding-left:20px}
 .newsbox li{margin:0 0 8px}
@@ -410,6 +438,8 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
 
 /* 좁은 화면 */
 @media (max-width:900px){.tagline{display:none}}
+@media (max-width:760px){.today3{grid-template-columns:minmax(0,1fr)}.mvlists{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:420px){.mvgrid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){
   :root{--gut:16px;--fs-h1:25px;--fs-h2:19px}
   .mast{flex-wrap:wrap;min-height:0;padding-top:8px;gap:0}
@@ -668,12 +698,7 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
     if (easyInline) { const box = document.createElement('div'); box.className = 'noneday'; box.appendChild(md(easy.md)); container.appendChild(box); }
     /* 시장 뉴스 (참고): 장부와 따로 그날 시장을 움직인 뉴스(2026-12-07 추가). 홈에서도 접지 않고 바로 보인다 */
     const isNews = t => t.startsWith('시장 뉴스');
-    const news = compact ? secs.find(x => isNews(x.title)) : null;
-    if (news && news.md.trim()) {
-      container.insertAdjacentHTML('beforeend', `<h3 class="newsh">시장을 움직인 뉴스 <span class="dim small">장부 시그널과 따로 보는 참고</span></h3>`);
-      const box = document.createElement('div'); box.className = 'newsbox'; box.appendChild(md(news.md)); container.appendChild(box);
-    }
-    const rest = secs.filter(x => !isAxis(x.title) && !isEasy(x.title) && !(news && isNews(x.title)));
+    const rest = secs.filter(x => !isAxis(x.title) && !isEasy(x.title) && !(compact && isNews(x.title)));   // 홈에서는 시장 뉴스를 "시장" 절이 따로 그린다
     if (compact) {
       if (rest.length) {
         const names = rest.map(x => x.title.replace(/\s*\(.*\)\s*$/, ''));
@@ -795,25 +820,47 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
      작은 선은 최근 값들을 그 구간의 최저~최고로 늘린 모양. 앞 MACRO_FIRST 개만 보이고 나머지는 "지표 더 보기" 안에 */
   const MACRO_ORDER = ['dd_spy', 'dd_qqq', 'vix', 'hy', 'hyg', 'ust10y', 'ust2y', 'curve', 'be5y', 'ffr', 'nfci', 'claims', 'usd', 'wti', 'btc'];
   const MACRO_FIRST = 6;
-  function macroPanel(M) {
-    const sp = v => { const xs = v.filter(x => x != null); if (xs.length < 2) return ''; const lo = Math.min(...xs), hi = Math.max(...xs); return spark(v.map(x => (x == null ? null : hi === lo ? 50 : (x - lo) / (hi - lo) * 100))); };
-    const src = r => ({ fred: 'FRED', yahoo: 'Yahoo', treasury: '미 재무부', nyfed: '뉴욕 연은', dol: '노동부', chicagofed: '시카고 연은', cboe: 'Cboe', stooq: 'Stooq', nasdaq: 'Nasdaq' }[r.src] || r.src);
-    const rank = k => { const i = MACRO_ORDER.indexOf(k); return i < 0 ? 99 : i; };
-    const rows = M.rows.slice().sort((a, c) => rank(a.key) - rank(c.key));
-    const card = r => `<article class="mcard"><header><h3>${esc(r.label)}</h3><b class="mval">${esc(r.value_s)}</b></header>` +
-      `<div class="mrow"><div class="mchg"><span>1주 ${esc(r.w1_s)}</span><span>1달 ${esc(r.m1_s)}</span><span>52주 ${esc(r.range_s)}</span></div>${sp(r.spark)}</div>` +
-      (r.reading ? `<p>${esc(r.reading)}</p>` : '') + `<p class="dim small">${esc(r.date.slice(5).replace('-', '/'))} · ${esc(src(r))} ${esc(r.id)}</p></article>`;
-    const head = rows.slice(0, MACRO_FIRST), rest = rows.slice(MACRO_FIRST);
+  const MACRO_SRC = { fred: 'FRED', yahoo: 'Yahoo', treasury: '미 재무부', nyfed: '뉴욕 연은', dol: '노동부', chicagofed: '시카고 연은', cboe: 'Cboe', stooq: 'Stooq', nasdaq: 'Nasdaq' };
+  const macroRows = M => { const rank = k => { const i = MACRO_ORDER.indexOf(k); return i < 0 ? 99 : i; }; return M.rows.slice().sort((a, c) => rank(a.key) - rank(c.key)); };
+  function macroHot(M) {
     const hot = M.hot || [];   // [{title, why}] 긴장 쪽 숫자와 쉬운 말 설명 (market.macro_hot)
     return `<div class="msum">${hot.length ? `<h3>긴장 쪽으로 읽히는 숫자 ${hot.length}개</h3>` +
         (hot.length >= 3 ? `<p class="dim">여럿이 함께 나와 시장 전체가 위험을 피하는 쪽으로 움직이는 모습으로 흔히 읽습니다.</p>` : '') +
         `<ul>${hot.map(x => (typeof x === 'string' ? `<li>${esc(x)}</li>` : `<li><b>${esc(x.title)}</b><p>${esc(x.why)}</p></li>`)).join('')}</ul>`
-      : `<b>긴장 쪽으로 읽히는 숫자가 눈에 띄지 않습니다.</b> <span class="dim">VIX 20 아래, 주가가 1년 최고점 대비 −10% 안.</span>`}</div>` +
-      `<div class="mgrid">${head.map(card).join('')}</div>` +
-      (rest.length ? `<details class="mmore"><summary>지표 ${rest.length}개 더 보기</summary><div class="mgrid">${rest.map(card).join('')}</div></details>` : '') +
-      `<p class="keys">읽는 법은 흔히 쓰는 어림 기준입니다. 원인을 단정하지 않고, 판단 재료이지 매매 신호가 아닙니다.` +
-      (M.errors && M.errors.length ? ` 마지막 갱신에서 못 받은 지표: ${M.errors.map(esc).join(', ')}.` : '') + `</p>`;
+      : `<b>긴장 쪽으로 읽히는 숫자가 눈에 띄지 않습니다.</b> <span class="dim">VIX 20 아래, 주가가 1년 최고점 대비 −10% 안.</span>`}</div>`;
   }
+  /* 핵심 숫자 한 줄: 값과 1주 변화만. 자세한 카드(읽는 법·52주·작은 선)는 펼쳐서 */
+  const STRIP = { dd_spy: 'S&P 500 고점 대비', dd_qqq: '나스닥 100 고점 대비', vix: 'VIX', ust10y: '국채 10년', ust2y: '국채 2년', usd: '달러 지수', btc: '비트코인' };
+  function macroStrip(M) {
+    const rows = macroRows(M).filter(r => STRIP[r.key]);
+    return rows.length ? `<div class="mstrip">${rows.map(r => `<div class="mst"><span>${esc(STRIP[r.key])}</span><b>${esc(r.value_s)}</b><em>1주 ${esc(r.w1_s)}</em></div>`).join('')}</div>` : '';
+  }
+  function macroCards(M) {
+    const sp = v => { const xs = v.filter(x => x != null); if (xs.length < 2) return ''; const lo = Math.min(...xs), hi = Math.max(...xs); return spark(v.map(x => (x == null ? null : hi === lo ? 50 : (x - lo) / (hi - lo) * 100))); };
+    const card = r => `<article class="mcard"><header><h3>${esc(r.label)}</h3><b class="mval">${esc(r.value_s)}</b></header>` +
+      `<div class="mrow"><div class="mchg"><span>1주 ${esc(r.w1_s)}</span><span>1달 ${esc(r.m1_s)}</span><span>52주 ${esc(r.range_s)}</span></div>${sp(r.spark)}</div>` +
+      (r.reading ? `<p>${esc(r.reading)}</p>` : '') + `<p class="dim small">${esc(r.date.slice(5).replace('-', '/'))} · ${esc(MACRO_SRC[r.src] || r.src)} ${esc(r.id)}</p></article>`;
+    const rows = macroRows(M);
+    return `<details class="mmore" id="macro-more"><summary>지표 ${rows.length}개 자세히 · 읽는 법</summary><div class="mgrid">${rows.map(card).join('')}</div>` +
+      `<p class="keys">읽는 법은 흔히 쓰는 어림 기준입니다. 원인을 단정하지 않고, 판단 재료이지 매매 신호가 아닙니다.` +
+      (M.errors && M.errors.length ? ` 마지막 갱신에서 못 받은 지표: ${M.errors.map(esc).join(', ')}.` : '') + `</p></details>`;
+  }
+  /* 지수와 맵 종목의 1일·1주 움직임 (build.py 가 market.movers 로 계산한 사실 숫자) */
+  const pctTxt = v => (v == null ? '없음' : Math.abs(v) < 0.05 ? '0.0%' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`);
+  const pctTone = v => (v == null || Math.abs(v) < 0.05 ? '' : v > 0 ? 'up' : 'dn');
+  function moversBlock(M) {
+    if (!M) return '';
+    const d = M.day, wd = '일월화수목금토'[new Date(d + 'T00:00:00').getDay()];
+    const idx = (name, x) => `<div class="mvidx"><span>${name}</span><b class="${pctTone(x.d1)}">${pctTxt(x.d1)}</b><em>1주 <i class="${pctTone(x.w1)}">${pctTxt(x.w1)}</i></em></div>`;
+    const chips = (list, k) => list.map(r => `<span class="mvchip"><b>${esc(r.ticker)}</b> <i class="${pctTone(r[k])}">${pctTxt(r[k])}</i>${r.sector ? ` <small>${esc(r.sector)}</small>` : ''}</span>`).join('');
+    return `<p class="keys mvdate">${esc(d.slice(5).replace('-', '/'))}(${wd}) 종가 기준 · 1주는 ${esc(M.week_from.slice(5).replace('-', '/'))} 대비</p>` +
+      `<div class="mvgrid">${idx('S&amp;P 500', M.index.SPY || {})}${idx('나스닥 100', M.index.QQQ || {})}</div>` +
+      `<div class="mvlists"><div><h4>그날 많이 내린 맵 종목</h4><div>${chips(M.down1, 'd1')}</div></div><div><h4>그날 많이 오른 맵 종목</h4><div>${chips(M.up1, 'd1')}</div></div>` +
+      `<div><h4>1주 많이 내린</h4><div>${chips(M.down5, 'w1')}</div></div><div><h4>1주 많이 오른</h4><div>${chips(M.up5, 'w1')}</div></div></div>`;
+  }
+  /* 브리프 "시장 뉴스" 절에서 movers 숫자 줄(위 moversBlock 과 같은 내용)을 빼고 뉴스만 남긴다 */
+  const newsOnly = text => text.split('\n').filter(l => !/^(마지막 거래일 .*종가 기준|- (지수|1일 가장|1주 가장)[^:]*:)/.test(l.trim())).join('\n').trim();
+
   function spark(values) {
     const n = values.length, W = 120, H = 28, x = i => (n > 1 ? i / (n - 1) * (W - 4) + 2 : W / 2), y = v => H - 2 - (v / 100) * (H - 4);
     let s = `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><line class="mid" x1="0" x2="${W}" y1="${y(50).toFixed(1)}" y2="${y(50).toFixed(1)}"/>`;
@@ -858,18 +905,41 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
     const B = D.board.live, b = D.briefs[0];
     REDRAW = null;
     const dirs = B.directions.filter(x => x.n).sort((a, c) => (c.score - a.score) || (c.n - a.n)), quiet = B.directions.filter(x => !x.n);
-    let h = pageHead({ title: '지금 세상의 방향', lede: '기술 · 사회 · 정책 세 축이 같은 쪽을 가리킬수록 %가 높습니다. 50%가 중립이고, 100%에 가까울수록 세 축 모두 밀어줌입니다.' });
+    const DB = D.direction_brief ? dirBriefParts(D.direction_brief) : null;
+    let h = pageHead({ title: '지금 세상의 방향', lede: '매일 뉴스를 기술 · 사회 · 정책 세 축으로 읽어, 어느 분야로 흐름이 모이는지 봅니다. 판단 재료이지 매매 신호가 아닙니다.' });
 
-    /* 오늘의 브리프: 방향별 정렬 위 */
-    if (b) h += secHead(b.date === D.today ? '오늘의 브리프' : '최근 브리프', `${fmtDate(b.date)} · 구조적 ${b.none_today ? '없음' : b.structural + '건'}`, `<a href="#/brief/${b.date}">따로 열기 →</a>`) + `<div id="brief"></div>`;
-    else h += secHead('브리프') + `<p class="empty">아직 새 체계의 브리프가 없습니다. 다음 /brief 부터 쌓입니다.</p>`;
-    /* 시장 온도: 브리프 아래, 방향별 정렬 위. 장부(문서로 확정된 근거)와 따로, 지금 시장이 얼마나 긴장했는지를 숫자로만 보인다 */
-    if (D.macro && D.macro.rows && D.macro.rows.length) {
-      h += secHead('시장 온도', '금리·신용·변동성처럼 시장 전체의 온도를 보여 주는 숫자입니다. 장부의 근거가 아니라 배경이고, 판단 재료이지 매매 신호가 아닙니다.');
-      h += macroPanel(D.macro);
+    /* 오늘 한눈에: 브리프 · 시장 · 방향을 한 줄씩. 누르면 그 절로 내려간다 */
+    const sigNames = b ? b.signals.filter(x => x.structural).map(x => (x.easy && x.easy.name) || firstSentence(x.fact)).slice(0, 4) : [];
+    const vix = D.macro && D.macro.rows ? D.macro.rows.find(r => r.key === 'vix') : null;
+    const hotN = D.macro && D.macro.hot ? D.macro.hot.length : 0;
+    const mv = D.movers, top = dirs[0], al3 = B.sectors.filter(x => x.label === 'aligned3').sort(byScore);
+    const moved = B.sectors.filter(x => x.n && x.delta).sort((a, c) => Math.abs(c.delta) - Math.abs(a.delta))[0];
+    const tile = (id, k, body) => `<button type="button" class="tcard" data-jump="${id}"><span class="tk">${k}</span>${body}<span class="tgo">자세히 ↓</span></button>`;
+    h += `<section class="today3" aria-label="오늘 한눈에">` +
+      tile('sec-brief', b && b.date === D.today ? '오늘의 브리프' : '최근 브리프', b ? `<b class="tbig">${b.none_today || !b.structural ? '구조적 시그널 없음' : `구조적 시그널 ${b.structural}건`}</b>` +
+        (sigNames.length ? `<ul>${sigNames.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : `<p class="dim small">${esc(fmtDate(b.date))}</p>`) : '<p class="dim">브리프 없음</p>') +
+      tile('sec-market', '시장', mv ? `<b class="tbig">S&amp;P 500 <i class="${pctTone(mv.index.SPY && mv.index.SPY.d1)}">${pctTxt(mv.index.SPY && mv.index.SPY.d1)}</i> · 나스닥 100 <i class="${pctTone(mv.index.QQQ && mv.index.QQQ.d1)}">${pctTxt(mv.index.QQQ && mv.index.QQQ.d1)}</i></b>` +
+        `<ul>${vix ? `<li>VIX ${esc(vix.value_s)} · ${esc((vix.reading || '').split('.')[0])}</li>` : ''}<li>긴장 쪽으로 읽히는 숫자 ${hotN}개</li><li>${esc(mv.day.slice(5).replace('-', '/'))} 종가 · 1주 S&amp;P ${pctTxt(mv.index.SPY && mv.index.SPY.w1)}</li></ul>` : '<p class="dim">가격 자료 없음</p>') +
+      tile('sec-direction', '방향', top ? `<b class="tbig">${esc(top.direction)} <i class="${pctCls(top.score)}">${top.score}%</i></b><ul>` +
+        (al3.length ? `<li>3축 정렬: ${al3.map(x => `${esc(x.sector)} ${x.score}%`).join(', ')}</li>` : '') +
+        (moved ? `<li>7일 가장 크게 움직인 섹터: ${esc(moved.sector)} ${moved.delta > 0 ? '+' : '−'}${Math.abs(moved.delta)}p</li>` : '') + `<li>살아 있는 근거 ${B.total}건</li></ul>` : '<p class="dim">장부 없음</p>') +
+      `</section>`;
+
+    /* 오늘의 브리프: 축별 카드 */
+    if (b) h += secHead(b.date === D.today ? '오늘의 브리프' : '최근 브리프', `${fmtDate(b.date)} · 구조적 ${b.none_today ? '없음' : b.structural + '건'}. 장부에 올라가는 근거입니다.`, `<a href="#/brief/${b.date}">브리프 전체 →</a>`, 'sec-brief') + `<div id="brief"></div>`;
+    else h += secHead('브리프', '', '', 'sec-brief') + `<p class="empty">아직 새 체계의 브리프가 없습니다. 다음 /brief 부터 쌓입니다.</p>`;
+
+    /* 시장: 움직임 숫자 → 그 이유가 된 뉴스 → 긴장 쪽 숫자 → 지표(펼쳐서). 장부와 따로 보는 배경 */
+    if (D.movers || (D.macro && D.macro.rows && D.macro.rows.length)) {
+      h += secHead('시장', '주가·금리·달러·코인이 어떻게 움직였고 왜 그랬는지. 장부의 근거가 아니라 배경이고, 판단 재료이지 매매 신호가 아닙니다.', '', 'sec-market');
+      h += moversBlock(D.movers);
+      h += `<div id="mnews-wrap" hidden><h3 class="newsh">시장을 움직인 뉴스</h3><div class="newsbox" id="mnews"></div></div>`;
+      if (D.macro && D.macro.rows && D.macro.rows.length) h += macroStrip(D.macro) + macroHot(D.macro) + macroCards(D.macro);
     }
-    /* 방향 카드 */
-    h += secHead('방향별 정렬', `${spanText(B)}. 정렬 %가 높은 순서입니다.`, `<a href="#/sectors">섹터별로 보기 →</a>`);
+
+    /* 방향 */
+    h += secHead('방향별 정렬', `${spanText(B)}. 정렬 %가 높은 순서입니다.`, `<a href="#/sectors">섹터별로 보기 →</a>`, 'sec-direction');
+    if (DB) h += `<div class="dirlead" id="dirlead"></div><details class="dirbrief" id="dirbrief-d"><summary>쉬운 말로 읽는 지금의 방향 전체 <span class="dim">${DB.date ? `${DB.date} 기준 · ` : ''}${DB.count ? `방향 ${DB.count}개 · ` : ''}약 ${DB.minutes}분</span></summary><div id="dirbrief"></div></details>`;
     h += legendBox([
       ['정렬 %', '세 축 점수(−1~+1)의 평균을 0~100%로 바꾼 값. 50%가 중립, 60% 이상은 파랑, 40% 이하는 빨강 글자.'],
       ['축 막대', '가운데 선에서 오른쪽 파랑은 그 축이 밀어줌, 왼쪽 빨강은 막음. 길이가 근거의 무게(크기 × 기간).'],
@@ -881,23 +951,21 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
     h += dirs.length ? `<div class="dgrid">${dirs.map(x => dirCard(x, B, 'live')).join('')}</div>` : `<p class="empty">아직 장부에 시그널이 없습니다.</p>`;
     if (quiet.length) h += `<p class="keys">신호 없는 방향: ${quiet.map(x => esc(x.direction)).join(', ')}</p>`;
 
-    /* 쉬운 말 방향 브리프: 방향별 정렬 아래. 요약은 바로, 전문은 펼쳐서 */
-    const DB = D.direction_brief ? dirBriefParts(D.direction_brief) : null;
-    if (DB) {
-      h += secHead('쉬운 말로 읽는 지금의 방향', `${DB.date ? `${DB.date} 기준 · ` : ''}중학생도 읽을 수 있게 쓴 요약입니다.`);
-      h += `<div class="dirlead" id="dirlead"></div><details class="dirbrief" id="dirbrief-d"><summary>전체 브리프 읽기 <span class="dim">${DB.count ? `방향 ${DB.count}개 · ` : ''}약 ${DB.minutes}분</span></summary><div id="dirbrief"></div></details>`;
-    }
-
     /* 섹터 한눈에 */
     const secs = B.sectors.filter(x => x.n);
     const ups = secs.filter(x => ALIGNED.includes(x.label)).sort(byScore).slice(0, 5);
     const downs = secs.filter(x => CONTESTED.includes(x.label)).sort((a, c) => (a.score - c.score) || (c.n - a.n)).slice(0, 5);
     const neutral = secs.filter(x => x.label === 'neutral');
     const li = x => `<li><span>${sectorLink(x.sector)} <span class="dim small">${esc(D.labels[x.label])} · ${x.n}건</span></span><b class="pct ${pctCls(x.score)}">${x.score}%</b></li>`;
-    h += secHead('섹터 한눈에', '살아 있는 시그널 기준. 막는 축이 없는 섹터와, 막는 축이 있는 섹터를 나눴습니다.', `<a href="#/sectors">전체 섹터 →</a>`);
+    h += secHead('섹터 한눈에', '살아 있는 시그널 기준. 막는 축이 없는 섹터와, 막는 축이 있는 섹터를 나눴습니다.', `<a href="#/sectors">전체 섹터 →</a>`, 'sec-sectors');
     h += `<section class="glance"><div class="gl"><h3>밀어주는 축만 있는 섹터</h3>${ups.length ? `<ol>${ups.map(li).join('')}</ol>` : '<p class="empty">없음</p>'}</div><div class="gl neg"><h3>역풍 · 엇갈림 섹터</h3>${downs.length ? `<ol>${downs.map(li).join('')}</ol>` : '<p class="empty">없음</p>'}${neutral.length ? `<p class="keys">양쪽(± 만 있어 점수 0): ${neutral.map(x => sectorLink(x.sector)).join(', ')}</p>` : ''}</div></section>`;
 
     app.innerHTML = h;
+    app.querySelectorAll('[data-jump]').forEach(el => el.addEventListener('click', () => {
+      const t = document.getElementById(el.dataset.jump); if (!t) return;
+      const top = t.getBoundingClientRect().top + window.scrollY - (document.querySelector('.top') || { offsetHeight: 0 }).offsetHeight - 12;
+      window.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }));
     if (DB) {
       document.getElementById('dirlead').appendChild(md(DB.lead));
       document.getElementById('dirbrief').appendChild(md(DB.full));
@@ -905,8 +973,17 @@ mark.todo{background:color-mix(in srgb,var(--neg) 10%,var(--panel));color:var(--
       try { if (localStorage.getItem('radar.dirbrief.open') === '1') det.open = true; } catch (e) { /* 저장소를 못 쓰면 접힌 채로 */ }
       det.addEventListener('toggle', () => { try { localStorage.setItem('radar.dirbrief.open', det.open ? '1' : '0'); } catch (e) { /* 무시 */ } });
     }
-    if (b) mountBrief(document.getElementById('brief'), b, { clamp: 200, compact: true });   // 홈: 축별 카드만. 카드가 200px 을 넘으면 접고 "더 보기"
+    if (b) {
+      mountBrief(document.getElementById('brief'), b, { clamp: 200, compact: true });   // 홈: 축별 카드만. 카드가 200px 을 넘으면 접고 "더 보기"
+      fetchBrief(b).then(text => {   // 시장 뉴스는 브리프 파일의 "시장 뉴스 (참고)" 절. movers 숫자 줄은 위 moversBlock 이 대신 그린다
+        const sec = splitSections(text).find(x => x.title.startsWith('시장 뉴스')), box = document.getElementById('mnews');
+        const body = sec ? newsOnly(sec.md) : '';
+        if (!box || !body) return;
+        box.appendChild(md(body)); decorateTables(box); document.getElementById('mnews-wrap').hidden = false;
+      }).catch(() => { /* 브리프를 못 읽으면 뉴스 칸을 숨긴 채로 */ });
+    }
   }
+
 
   function attentionPanel(A, limit) {
     if (!A || !A.sectors.length || !A.days_present7) return '';

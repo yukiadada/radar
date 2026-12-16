@@ -262,6 +262,7 @@ def update(path: Path = PRICES, keep_days: int = KEEP_DAYS) -> int:
             if time.monotonic() - t0 > PRICE_BUDGET:
                 raise RuntimeError(f"시간 상한 {PRICE_BUDGET // 60}분 초과로 건너뜀")
             dates, close, src = fetch_ticker(t, keep_from, skip, blocked)
+            dates, close = _keep_newer(dates, close, (old.get("tickers") or {}).get(t))
             out["tickers"][t] = {"dates": dates, "close": close}
             out["src"][t] = src
             print(f"[ok]   {t:<6} {len(dates):>4}일  {dates[0]} ~ {dates[-1]}  종가 {close[-1]}  ({src})")
@@ -286,6 +287,19 @@ def update(path: Path = PRICES, keep_days: int = KEEP_DAYS) -> int:
     print(f"{len(out['tickers'])}/{len(tickers)} 종목 저장 -> {path} ({out['source']})" + (f", 실패 {n_err}: {', '.join(out['errors'])}" if n_err else ""))
     update_macro()   # 시장 온도 실패는 [fail] 줄로만 알린다. 종료 코드는 종가 기준 (fetch.yml 이 "종가 일부 종목 실패"로 읽는다)
     return 1 if n_err else 0
+
+
+def _keep_newer(dates: list[str], values: list[float], prev: dict | None, vkey: str = "close") -> tuple[list[str], list[float]]:
+    """새로 받은 자료가 이전에 저장한 확정 값보다 짧으면(마지막 날짜가 더 이르면) 그 뒤의 이전 값을 붙인다.
+    Yahoo 는 미국 장 열기 전(동부 새벽)에 '오늘' 막대를 주며 전날 막대를 빼고 주는 일이 있어, _closed 가 오늘 막대를 버리면
+    전날 종가까지 사라졌다(2026-12-16: 06:24 KST 에 받은 12/15 종가를 18:01 KST 수집이 지움). 저장된 값은 이미 _closed 를 거친 확정 값이다."""
+    if not prev or not prev.get("dates") or not dates:
+        return dates, values
+    pd, pv = prev["dates"], prev.get(vkey) or []
+    extra = [(d, v) for d, v in zip(pd, pv) if d > dates[-1] and v is not None]
+    if not extra:
+        return dates, values
+    return dates + [d for d, _ in extra], values + [v for _, v in extra]
 
 
 def _write(path: Path, data: dict) -> None:
@@ -441,6 +455,9 @@ def update_macro(path: Path = MACRO_PATH, keep_days: int = MACRO_KEEP_DAYS) -> i
                     raise RuntimeError("자료 없음")
                 if not fresh(dates[-1]):
                     raise RuntimeError(f"오래된 자료(마지막 {dates[-1]})")
+                prev_s = (old.get("series") or {}).get(key)
+                if prev_s and prev_s.get("src") == src:   # 같은 출처일 때만 이어 붙인다 (출처마다 수준이 다를 수 있다)
+                    dates, values = _keep_newer(dates, values, prev_s, "values")
                 out["series"][key] = {"label": label, "unit": unit, "chg": chg, "id": fred_id if src == "fred" else alt[1], "src": src, "dates": dates, "values": values}
                 print(f"[ok]   {key:<7} {label:<24} {len(dates):>4}개  {dates[-1]}  {values[-1]}  ({src})")
                 fails[src] = 0

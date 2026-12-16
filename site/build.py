@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT / "fetch"))
 from config import AXES, all_tickers, load_sector_map, load_sources  # noqa: E402
 from ledger import load_existing  # noqa: E402
 from scoring import LABELS, PARAMS, alignment, attach_deltas, attention, enabled_windows, raw_scan, select, series  # noqa: E402
-from market import BENCH, asof as price_asof, fmt_change, fmt_macro, fresh, lagging, MACRO, load_macro, load_prices, macro_hot, macro_reading, macro_rows, reactions, source_label  # noqa: E402
+from market import BENCH, asof as price_asof, fmt_change, fmt_macro, fresh, lagging, MACRO, load_macro, movers, load_prices, macro_hot, macro_reading, macro_rows, reactions, source_label  # noqa: E402
 
 SITE = ROOT / "site"
 OUT = SITE / "out"
@@ -282,7 +282,8 @@ def main(argv=None) -> int:
         "raw": scan["days"],
         "market": market,
         "market_meta": market_meta,
-        "macro": macro_data,   # 시장 온도 (홈). 판단 재료이지 매매 신호가 아니다
+        "macro": macro_data,
+        "movers": movers(prices, today) if prices else None,   # 마지막 거래일·1주 지수와 맵 종목 움직임 (홈 시장 절)   # 시장 온도 (홈). 판단 재료이지 매매 신호가 아니다
         "warnings": warnings,
     }
 
