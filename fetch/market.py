@@ -489,7 +489,7 @@ def update_macro(path: Path = MACRO_PATH, keep_days: int = MACRO_KEEP_DAYS) -> i
                 if prev_s and prev_s.get("src") == src:   # 같은 출처일 때만 이어 붙인다 (출처마다 수준이 다를 수 있다)
                     dates, values = _keep_newer(dates, values, prev_s, "values")
                 out["series"][key] = {"label": label, "unit": unit, "chg": chg, "id": sid, "src": src, "dates": dates, "values": values}
-                print(f"[ok]   {key:<7} {label:<24} {len(dates):>4}개  {dates[-1]}  {values[-1]}  ({src})")
+                print(f"[ok]   {key:<7} {label:<24} {len(dates):>4}개  {dates[-1]}  {values[-1]}  ({bkey})" + (f"  앞선 실패: {'; '.join(errs)}" if errs else ""))
                 fails[bkey] = 0
                 break
             except Exception as e:
