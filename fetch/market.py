@@ -118,17 +118,21 @@ def _get(url: str, headers: dict, retries: int = 2, timeout: float = 60, wait429
     raise RuntimeError(f"{type(last).__name__}: {last}")
 
 
-def _closed(dates: list[str], close: list[float], keep_from: str, tz: str = "America/New_York") -> tuple[list[str], list[float]]:
+FUTURES = {"CL=F"}   # 16:20 뒤에도 값이 크게 바뀌는 것. 그날 값은 동부 날짜가 바뀐 뒤에만 쓴다 (달러 지수는 저장 뒤 변화가 늘 0.2% 안이라 그대로)
+
+
+def _closed(dates: list[str], close: list[float], keep_from: str, tz: str = "America/New_York", all_day: bool = False) -> tuple[list[str], list[float]]:
     """날짜순 정렬·keep_from 이후·값 있는 것만. 끝나지 않은 그날 값(장중 가격)은 버린다.
     미국 시장(기본): 동부 16:20 전의 오늘 날짜 값과 주말 날짜 값(선물의 일요일 저녁 거래)을 버린다.
+    all_day(FUTURES): 저녁까지 거래돼 16:20 뒤의 값도 확정이 아니라서 동부 오늘 날짜 값을 늘 버린다 (2026-12-24 확인: WTI 27일 중 14일이 저장 뒤 0.2% 넘게 바뀜).
     tz 가 UTC 인 24시간 자산(비트코인): UTC 오늘 날짜 값을 버린다."""
     utc = tz.upper() in ("UTC", "GMT", "ETC/UTC")
     now = datetime.datetime.now(datetime.timezone.utc if utc else ET)
     today = now.date().isoformat()
     rows = sorted({d: float(c) for d, c in zip(dates, close)
                    if c is not None and d >= keep_from and (utc or datetime.date.fromisoformat(d).weekday() < 5)}.items())
-    if rows and rows[-1][0] == today and (utc or (now.hour, now.minute) < (16, 20)):
-        rows = rows[:-1]
+    if utc or all_day or (now.hour, now.minute) < (16, 20):
+        rows = [r for r in rows if r[0] < today]
     return [d for d, _ in rows], [c for _, c in rows]
 
 
@@ -151,7 +155,7 @@ def _yahoo(t: str, keep_from: str) -> tuple[list[str], list[float]]:
             tzname = res.get("meta", {}).get("exchangeTimezoneName") or "America/New_York"
             tz = ZoneInfo(tzname)
             ts, close = res.get("timestamp") or [], res["indicators"]["quote"][0].get("close") or []
-            return _closed([datetime.datetime.fromtimestamp(x, tz).date().isoformat() for x in ts], close, keep_from, tzname)
+            return _closed([datetime.datetime.fromtimestamp(x, tz).date().isoformat() for x in ts], close, keep_from, tzname, t in FUTURES)
         except Blocked:
             raise
         except Exception as e:  # 다른 호스트로 한 번 더
@@ -295,12 +299,16 @@ def update(path: Path = PRICES, keep_days: int = KEEP_DAYS) -> int:
 def _keep_newer(dates: list[str], values: list[float], prev: dict | None, vkey: str = "close") -> tuple[list[str], list[float]]:
     """새로 받은 자료가 이전에 저장한 확정 값보다 짧으면(마지막 날짜가 더 이르면) 그 뒤의 이전 값을 붙인다.
     Yahoo 는 미국 장 열기 전(동부 새벽)에 '오늘' 막대를 주며 전날 막대를 빼고 주는 일이 있어, _closed 가 오늘 막대를 버리면
-    전날 종가까지 사라졌다(2026-12-16: 06:24 KST 에 받은 12/15 종가를 18:01 KST 수집이 지움). 저장된 값은 이미 _closed 를 거친 확정 값이다."""
+    전날 종가까지 사라졌다(2026-12-16: 06:24 KST 에 받은 12/15 종가를 18:01 KST 수집이 지움). 저장된 값은 이미 _closed 를 거친 확정 값이다.
+    겹치는 날짜의 값이 5% 넘게 다르면(액면분할로 과거 값이 조정됨) 수준이 다른 자료라 붙이지 않는다. 겹치는 날짜가 없어도 붙이지 않는다."""
     if not prev or not prev.get("dates") or not dates:
         return dates, values
     pd, pv = prev["dates"], prev.get(vkey) or []
     extra = [(d, v) for d, v in zip(pd, pv) if d > dates[-1] and v is not None]
     if not extra:
+        return dates, values
+    base = dict(zip(pd, pv)).get(dates[-1])
+    if base is None or abs(values[-1] - base) > 0.05 * abs(base):
         return dates, values
     return dates + [d for d, _ in extra], values + [v for _, v in extra]
 
@@ -333,8 +341,15 @@ def _treasury(column: str, keep_from: str, kind: str = "daily_treasury_yield_cur
         if (kind, y) not in _TREASURY_CACHE:
             url = (f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{y}/all"
                    f"?type={kind}&field_tdr_date_value={y}&page&_format=csv")
-            _TREASURY_CACHE[(kind, y)] = list(csv.DictReader(io.StringIO(
-                _get(url, {"User-Agent": CHROME_UA}, retries=1, timeout=FALLBACK_TIMEOUT, wait429=5).decode("utf-8-sig", "replace"))))
+            try:
+                txt = _get(url, {"User-Agent": CHROME_UA}, retries=1, timeout=FALLBACK_TIMEOUT, wait429=5).decode("utf-8-sig", "replace")
+            except RuntimeError as e:
+                today = datetime.date.today()
+                if y == today.year and today.month == 1 and today.day <= 7 and vals:   # 새해 첫 거래일 전에는 올해 파일이 없을 수 있다. 지난해 값은 쓴다
+                    print(f"       재무부 {y} 파일 아직 없음({e}). {max(vals)} 까지의 지난해 값을 쓴다", file=sys.stderr)
+                    continue
+                raise
+            _TREASURY_CACHE[(kind, y)] = list(csv.DictReader(io.StringIO(txt)))
         for r in _TREASURY_CACHE[(kind, y)]:
             row = {k.strip().lower(): v for k, v in r.items() if k}
             v = row.get(column.lower())
@@ -452,7 +467,7 @@ def _alt_fetch(alt: tuple[str, str], keep_from: str) -> tuple[list[str], list[fl
         return _nyfed_target_upper(keep_from)
     if kind == "dol":
         return _dol_claims(keep_from)
-    if kind == "dol_plain":   # 같은 파일을 브라우저 흉내 없이. 2026-12 중순부터 노동부가 브라우저 UA 요청을 403 으로 막았다
+    if kind == "dol_plain":   # 같은 파일을 브라우저 흉내 없이. 2026-12-17 부터 dol 이 403 이라 붙였다. 노동부가 브라우저 UA 를 막은 것인지는 확인 안 됨
         return _dol_claims(keep_from, PLAIN_UA)
     if kind == "alfred":
         return _alfred(arg, keep_from)
@@ -697,10 +712,11 @@ def macro_hot(rows: list[dict]) -> list[dict]:
                     "why": "시카고 연은의 금융여건지수가 0(평균) 위입니다. 기업과 가계가 평소보다 돈을 구하기 어렵다는 뜻입니다."})
     t, b = by.get("ust10y"), by.get("be5y")
     if t and (_m1(t) or 0) <= -0.15 and (b is None or (_m1(b) or 0) < 0):
-        hot.append({"title": "금리와 물가 예상이 같이 내려감",
+        hot.append({"title": "금리와 물가 예상이 같이 내려감" if b else f"10년 국채 금리 1달 {_m1(t):+.2f}%p",
                     "why": f"미국 10년 국채 금리가 한 달 새 {-_m1(t):.2f}%p 내렸고"
                            + (f", 앞으로 5년 물가 예상(기대인플레이션)도 {-_m1(b):.2f}%p 내렸습니다. " if b and _m1(b) is not None else "습니다. ")
-                           + "사람들이 주식 같은 위험한 자산에서 안전한 국채로 옮기고, 물가보다 경기가 식을까 더 걱정할 때 흔히 나타나는 모습입니다."})
+                           + ("사람들이 주식 같은 위험한 자산에서 안전한 국채로 옮기고, 물가보다 경기가 식을까 더 걱정할 때 흔히 나타나는 모습입니다." if b else
+                              "사람들이 주식 같은 위험한 자산에서 안전한 국채로 옮길 때 흔히 나타나는 모습입니다.")})
     u = by.get("usd")
     if u and (_m1(u) or 0) >= 1.5:
         hot.append({"title": f"달러 강세 (1달 {_m1(u):+.1f}%)",
@@ -714,11 +730,19 @@ def macro_hot(rows: list[dict]) -> list[dict]:
     return hot
 
 
+def macro_calm(rows: list[dict]) -> str:
+    """긴장 쪽 숫자가 없을 때의 근거 한 줄. 자료가 있는 것만 적고, 없는 것은 없다고 적는다."""
+    keys = {r["key"] for r in rows}
+    parts = ["VIX 20 아래" if "vix" in keys else "VIX 자료 없음",
+             "주가 1년 최고점 대비 −10% 안" if {"dd_spy", "dd_qqq"} <= keys else "주가 고점 대비 자료 일부 없음"]
+    return ", ".join(parts)
+
+
 def macro_summary(rows: list[dict]) -> str:
     """브리프 "시장 온도" 절 맨 위의 쉬운 말 요약. 긴장 쪽 숫자마다 굵은 이름과 두세 문장."""
     hot = macro_hot(rows)
     if not hot:
-        return "한 줄로: 긴장 쪽으로 읽히는 숫자가 눈에 띄지 않는다(VIX 20 아래, 주가 1년 최고점 대비 −10% 안)."
+        return f"한 줄로: 긴장 쪽으로 읽히는 숫자가 눈에 띄지 않는다({macro_calm(rows)})."
     head = f"한 줄로: 긴장 쪽으로 읽히는 숫자 {len(hot)}개." + (" 여럿이 함께 나와 시장 전체가 위험을 피하는 쪽으로 움직이는 모습으로 흔히 읽는다." if len(hot) >= 3 else "")
     return head + "\n\n" + "\n".join(f"- **{x['title']}**: {x['why']}" for x in hot)
 
@@ -795,10 +819,13 @@ def movers(prices: dict | None, today: datetime.date, n: int = 5) -> dict | None
     rows = [{"ticker": t, "sector": owner.get(t, ""), "d1": ret(t, prev), "w1": ret(t, week)} for t in sorted(tick) if t not in (BENCH,)]
     rows = [r for r in rows if r["d1"] is not None]
     idx = {t: {"d1": ret(t, prev), "w1": ret(t, week)} for t in (BENCH, "QQQ")}
-    by_d = sorted(rows, key=lambda r: r["d1"])
-    by_w = sorted((r for r in rows if r["w1"] is not None), key=lambda r: r["w1"])
+
+    def top(k: str, sign: int) -> list[dict]:
+        """sign 쪽으로 많이 움직인 n개. 시장이 한쪽으로 쏠린 날 반대로 움직인 종목이 섞이지 않게 부호를 본다 (0.0% 로 보이는 값도 뺀다)."""
+        return sorted((r for r in rows if r[k] is not None and r[k] * sign >= 0.05), key=lambda r: -r[k] * sign)[:n]
+
     return {"day": day, "prev": prev, "week_from": week, "index": idx,
-            "down1": by_d[:n], "up1": list(reversed(by_d[-n:])), "down5": by_w[:n], "up5": list(reversed(by_w[-n:]))}
+            "down1": top("d1", -1), "up1": top("d1", 1), "down5": top("w1", -1), "up5": top("w1", 1)}
 
 
 def movers_report(prices: dict | None, today: datetime.date) -> str:
@@ -809,15 +836,16 @@ def movers_report(prices: dict | None, today: datetime.date) -> str:
     d = datetime.date.fromisoformat(m["day"])
     f = lambda v: "없음" if v is None else "0.0%" if abs(v) < 0.05 else f"{v:+.1f}%"
     item = lambda r, k: f"{r['ticker']}" + (f"({r['sector']})" if r["sector"] else "") + f" {f(r[k])}"
+    names = lambda rows, k: ", ".join(item(r, k) for r in rows) or "없음"
     ix = m["index"]
     return "\n".join([
         f"마지막 거래일 {m['day']}({WEEKDAY[d.weekday()]}) 종가 기준, 1주는 {m['week_from']} 종가 대비. 출처 {source_label(prices)}. 판단 재료이지 매매 신호가 아니다.",
         "",
         f"- 지수: S&P 500(SPY) 1일 {f(ix[BENCH]['d1'])}, 1주 {f(ix[BENCH]['w1'])} / 나스닥 100(QQQ) 1일 {f(ix['QQQ']['d1'])}, 1주 {f(ix['QQQ']['w1'])}",
-        "- 1일 가장 많이 내린 맵 종목: " + ", ".join(item(r, "d1") for r in m["down1"]),
-        "- 1일 가장 많이 오른 맵 종목: " + ", ".join(item(r, "d1") for r in m["up1"]),
-        "- 1주 가장 많이 내린 맵 종목: " + ", ".join(item(r, "w1") for r in m["down5"]),
-        "- 1주 가장 많이 오른 맵 종목: " + ", ".join(item(r, "w1") for r in m["up5"]),
+        "- 1일 가장 많이 내린 맵 종목: " + names(m["down1"], "d1"),
+        "- 1일 가장 많이 오른 맵 종목: " + names(m["up1"], "d1"),
+        "- 1주 가장 많이 내린 맵 종목: " + names(m["down5"], "w1"),
+        "- 1주 가장 많이 오른 맵 종목: " + names(m["up5"], "w1"),
     ])
 
 

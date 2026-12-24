@@ -37,11 +37,11 @@ python3 fetch/check.py --from <기간 시작> --to <기간 끝>
 
 ## 2. 수집·배포 (GitHub Actions)
 
-GitHub MCP `actions_list`(method list_workflow_runs, owner yukiadada, repo radar, resource_id `fetch.yml` 와 `pages.yml` 각각, perPage 30)로 `<기간>` 의 실행을 본다. 시각은 UTC 라 KST 로 바꾼다.
+`gh api "repos/yukiadada/radar/actions/workflows/fetch.yml/runs?per_page=100" --jq '.workflow_runs[]|[.run_number,.event,.created_at,.conclusion]|@tsv'` 와 `pages.yml` 로 `<기간>` 의 실행을 본다 (`gh` 가 없으면 GitHub MCP `actions_list`). 시각은 UTC 라 KST 로 바꾼다.
 
 - fetch.yml: 날마다 실행 수, event(schedule = 예약 04:30·05:15 KST 분, workflow_dispatch = 루틴이 직접 실행), 실제 시작 시각, conclusion.
 - pages.yml: 날마다 push(루틴 커밋)·schedule 실행의 conclusion.
-- 실패가 있으면 `get_job_logs`(failed_only)로 실패한 단계와 오류 한 줄을 적는다.
+- 실패가 있으면 `gh api repos/yukiadada/radar/actions/runs/<id>/jobs` 와 `gh api repos/yukiadada/radar/actions/jobs/<job id>/logs` 로 실패한 단계와 오류 한 줄을 적는다.
 - 도구가 없거나 막히면 이 절은 "확인 안 됨".
 
 ## 3. 빌드
