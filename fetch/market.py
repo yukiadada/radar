@@ -54,10 +54,12 @@ MACRO_PATH = ROOT / "prices/macro.json"
 CBOE = "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/{t}.json"
 SOURCE = "Cboe delayed quotes (cdn.cboe.com/api/global/delayed_quotes/charts/historical)"   # 옛 자료에 출처가 안 적혀 있을 때의 기본값
 SOURCE_NAMES = {"cboe": "Cboe delayed quotes", "yahoo": "Yahoo Finance", "stooq": "Stooq", "nasdaq": "Nasdaq", "fred": "FRED", "treasury": "U.S. Treasury",
-                "nyfed": "New York Fed", "dol": "U.S. Department of Labor", "chicagofed": "Chicago Fed"}
+                "nyfed": "New York Fed", "dol": "U.S. Department of Labor", "chicagofed": "Chicago Fed",
+                "alfred": "ALFRED (St. Louis Fed)"}
 PRICE_SOURCES = ("cboe", "yahoo", "nasdaq", "stooq")   # 2026-11-23 Actions 점검: Stooq 는 HTML 만 돌려줘 맨 뒤로
 MACRO_STALE_DAYS = 45   # 시장 온도 지표의 마지막 값이 이보다 오래되면 실패로 보고 표에도 안 보인다 (예: 갱신이 멈춘 파일)
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+PLAIN_UA = "radar-market/1.0 (+https://yukiadada.github.io/radar/)"
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 ET = ZoneInfo("America/New_York")
 DOWN_AFTER = 3      # 한 출처가 이번 실행에서 연달아 이만큼 실패하면(막힘·429·응답 없음·자료 없음) 남은 종목은 건너뛴다
@@ -76,7 +78,8 @@ MACRO = [
     ("usd", "달러 지수", "", "pct", "DTWEXBGS", ("yahoo", "DX-Y.NYB")),
     ("wti", "WTI 유가", "$", "pct", "DCOILWTICO", ("yahoo", "CL=F")),
     ("btc", "비트코인", "$", "pct", "CBBTCUSD", ("yahoo", "BTC-USD")),
-    ("claims", "신규 실업수당 청구(주간)", "건", "pct", "ICSA", ("dol", "ETA 539 주별 합계, 계절조정 전")),
+    ("claims", "신규 실업수당 청구(주간)", "건", "pct", "ICSA", [("dol", "ETA 539 주별 합계, 계절조정 전"), ("dol_plain", "ETA 539 주별 합계, 계절조정 전"),
+                                                         ("alfred", "ICSA")]),
     ("nfci", "금융여건지수 NFCI(주간)", "", "diff", "NFCI", ("chicagofed", "NFCI")),
 ]
 DRAWDOWN = [("SPY", "S&P 500(SPY) 52주 고점 대비"), ("QQQ", "나스닥 100(QQQ) 52주 고점 대비")]   # prices.json 에서 계산
@@ -387,10 +390,30 @@ def _chicagofed_nfci(keep_from: str) -> tuple[list[str], list[float]]:
     return [d for d, _ in out], [v for _, v in out]
 
 
-def _dol_claims(keep_from: str) -> tuple[list[str], list[float]]:
+def _alfred(series: str, keep_from: str) -> tuple[list[str], list[float]]:
+    """ALFRED(세인트루이스 연은의 발표 시점별 자료) CSV. FRED 와 같은 시리즈인데 다른 호스트라 FRED 가 막혀도 열릴 수 있다.
+    열은 날짜와 발표 시점(vintage)별 값이라 줄마다 마지막으로 채워진 값을 쓴다."""
+    txt = _get(f"https://alfred.stlouisfed.org/graph/alfredgraph.csv?id={series}&cosd={keep_from}", {"User-Agent": PLAIN_UA, "Accept": "text/csv,*/*"},
+               retries=1, timeout=FALLBACK_TIMEOUT, wait429=5).decode("utf-8", "replace")
+    rows = list(csv.reader(io.StringIO(txt)))
+    if len(rows) < 2 or len(rows[0]) < 2:
+        raise RuntimeError(f"CSV 아님: {txt[:120]!r}")
+    out = []
+    for r in rows[1:]:
+        d = _parse_day(r[0]) if r else None
+        vals = [x.strip() for x in r[1:] if x.strip() not in ("", ".")]
+        if d and d >= keep_from and vals:
+            out.append((d, float(vals[-1])))
+    out.sort()
+    if not out or not 100_000 <= out[-1][1] <= 1_200_000:
+        raise RuntimeError(f"값이 이상함: {out[-1:]!r} / {txt[:120]!r}")
+    return [d for d, _ in out], [v for _, v in out]
+
+
+def _dol_claims(keep_from: str, ua: str = CHROME_UA) -> tuple[list[str], list[float]]:
     """노동부 ETA 539 주별 주(州) 자료(oui.doleta.gov ar539.csv)의 신규 청구(c3)를 주마다 더한다. 계절조정 전이라 FRED ICSA 와 수준이 다르다.
     주간 끝 날짜는 c2(반영 주 끝)를 쓴다. 열이 없거나 합계가 전국 신규 청구로 보기 어려운 크기면 실패로 둔다."""
-    txt = _get("https://oui.doleta.gov/unemploy/csv/ar539.csv", {"User-Agent": CHROME_UA, "Accept": "text/csv,*/*"},
+    txt = _get("https://oui.doleta.gov/unemploy/csv/ar539.csv", {"User-Agent": ua, "Accept": "text/csv,*/*"},
                retries=1, timeout=45, wait429=5).decode("utf-8-sig", "replace")
     rd = csv.DictReader(io.StringIO(txt))
     cols = [c.strip().lower() for c in (rd.fieldnames or [])]
@@ -429,6 +452,10 @@ def _alt_fetch(alt: tuple[str, str], keep_from: str) -> tuple[list[str], list[fl
         return _nyfed_target_upper(keep_from)
     if kind == "dol":
         return _dol_claims(keep_from)
+    if kind == "dol_plain":   # 같은 파일을 브라우저 흉내 없이. 2026-12 중순부터 노동부가 브라우저 UA 요청을 403 으로 막았다
+        return _dol_claims(keep_from, PLAIN_UA)
+    if kind == "alfred":
+        return _alfred(arg, keep_from)
     if kind == "chicagofed":
         return _chicagofed_nfci(keep_from)
     raise RuntimeError(f"모르는 대체 출처 {kind}")
@@ -441,13 +468,16 @@ def update_macro(path: Path = MACRO_PATH, keep_days: int = MACRO_KEEP_DAYS) -> i
     out = {"updated_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(), "keep_days": keep_days, "series": {}, "errors": {}}
     fails: dict[str, int] = {}   # 출처별 연속 실패. DOWN_AFTER 번이면 남은 지표는 그 출처를 건너뛴다
     for i, (key, label, unit, chg, fred_id, alt) in enumerate(MACRO):
-        tries = [("fred", lambda: _fred(fred_id, keep_from))] if fred_id else []
-        if alt:
-            tries.append((alt[0].split("_")[0], lambda a=alt: _alt_fetch(a, keep_from)))
+        # (차단기 이름, 저장할 출처 이름, 받는 함수, id). 대체 출처가 여럿이면 차례로 시도한다.
+        # 차단기는 호스트·방식 단위(treasury_spread·treasury_be → treasury, dol_plain 은 dol 과 따로), 저장 이름은 자료 단위(dol_plain → dol)
+        tries = [("fred", "fred", lambda: _fred(fred_id, keep_from), fred_id)] if fred_id else []
+        for a in (alt if isinstance(alt, list) else [alt] if alt else []):
+            base = a[0].split("_")[0]
+            tries.append((a[0] if a[0] == "dol_plain" else base, base, lambda a=a: _alt_fetch(a, keep_from), a[1]))
         errs = []
-        for src, fn in tries:
-            if fails.get(src, 0) >= DOWN_AFTER:
-                errs.append(f"{src} 건너뜀(연달아 {DOWN_AFTER}번 실패)")
+        for bkey, src, fn, sid in tries:
+            if fails.get(bkey, 0) >= DOWN_AFTER:
+                errs.append(f"{bkey} 건너뜀(연달아 {DOWN_AFTER}번 실패)")
                 continue
             try:
                 dates, values = fn()
@@ -458,13 +488,13 @@ def update_macro(path: Path = MACRO_PATH, keep_days: int = MACRO_KEEP_DAYS) -> i
                 prev_s = (old.get("series") or {}).get(key)
                 if prev_s and prev_s.get("src") == src:   # 같은 출처일 때만 이어 붙인다 (출처마다 수준이 다를 수 있다)
                     dates, values = _keep_newer(dates, values, prev_s, "values")
-                out["series"][key] = {"label": label, "unit": unit, "chg": chg, "id": fred_id if src == "fred" else alt[1], "src": src, "dates": dates, "values": values}
+                out["series"][key] = {"label": label, "unit": unit, "chg": chg, "id": sid, "src": src, "dates": dates, "values": values}
                 print(f"[ok]   {key:<7} {label:<24} {len(dates):>4}개  {dates[-1]}  {values[-1]}  ({src})")
-                fails[src] = 0
+                fails[bkey] = 0
                 break
             except Exception as e:
-                fails[src] = fails.get(src, 0) + 1
-                errs.append(f"{src} {type(e).__name__}: {e}")
+                fails[bkey] = fails.get(bkey, 0) + 1
+                errs.append(f"{bkey} {type(e).__name__}: {e}")
         else:
             out["errors"][key] = "; ".join(errs)
             prev = (old.get("series") or {}).get(key)
