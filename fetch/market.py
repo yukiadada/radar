@@ -467,7 +467,7 @@ def _alt_fetch(alt: tuple[str, str], keep_from: str) -> tuple[list[str], list[fl
         return _nyfed_target_upper(keep_from)
     if kind == "dol":
         return _dol_claims(keep_from)
-    if kind == "dol_plain":   # 같은 파일을 브라우저 흉내 없이. 2026-12-17 부터 dol 이 403 이라 붙였다. 노동부가 브라우저 UA 를 막은 것인지는 확인 안 됨
+    if kind == "dol_plain":   # 같은 파일을 브라우저 흉내 없이. 2026-12-17 부터 dol 이 403 이라 붙였다. 12/24 #321 에서 같은 실행의 브라우저 UA 는 403, 이 방식은 성공
         return _dol_claims(keep_from, PLAIN_UA)
     if kind == "alfred":
         return _alfred(arg, keep_from)
